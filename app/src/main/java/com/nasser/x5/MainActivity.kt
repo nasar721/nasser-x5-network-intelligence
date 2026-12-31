@@ -93,8 +93,7 @@ class MainActivity : Activity() {
 
     private fun saveSelected() {
         val p = selected()
-        database.save(DnsProvider(p.id, p.title, p.host + if (p.transport == DnsTransport.DOT) ":853" else p.path,
-            p.description + " · " + p.transport.name))
+        database.save(p)
         status.text = "تم حفظ ${p.title} في قاعدة البيانات المحلية SQLite."
     }
 
