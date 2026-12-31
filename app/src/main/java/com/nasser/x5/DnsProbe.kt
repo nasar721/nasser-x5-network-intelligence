@@ -41,9 +41,9 @@ object DnsProbe {
                 "اسم النطاق يجب أن يكون ASCII أو Punycode"
             }
             out.add(bytes.size.toByte())
-            bytes.forEach(out::add)
+            bytes.forEach { out.add(it) }
         }
-        out.add(0)
+        out.add(0.toByte())
         word(1) // A
         word(1) // IN
         return out.toByteArray()
@@ -87,7 +87,7 @@ object DnsProbe {
             val input = DataInputStream(socket.getInputStream())
             val length = input.readUnsignedShort()
             if (length !in 12..MAX_DNS_RESPONSE) throw IllegalStateException("حجم رد DoT غير صالح")
-            return ByteArray(length).also(input::readFully)
+            return ByteArray(length).also { input.readFully(it) }
         } finally {
             socket.close()
         }
