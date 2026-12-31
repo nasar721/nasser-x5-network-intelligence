@@ -17,9 +17,13 @@ class DnsProbeTest {
     }
 
     @Test
-    fun supportsAllConfiguredProvidersUsingEncryptedTransports() {
-        assertTrue(DnsProviders.all.isNotEmpty())
-        assertTrue(DnsProviders.all.all { it.transport == DnsTransport.DOH || it.transport == DnsTransport.DOT })
-        assertEquals(9, DnsProviders.all.size)
+    fun importsAllUniqueEncryptedProvidersFromV10Pool() {
+        assertEquals(61, DnsProviders.all.size)
+        assertEquals(61, DnsProviders.all.map { it.endpoint }.distinct().size)
+        assertEquals(55, DnsProviders.all.count { it.transport == DnsTransport.DOH })
+        assertEquals(6, DnsProviders.all.count { it.transport == DnsTransport.DOT })
+        assertTrue(DnsProviders.all.all {
+            it.endpoint.startsWith("https://") || it.endpoint.startsWith("tls://")
+        })
     }
 }
