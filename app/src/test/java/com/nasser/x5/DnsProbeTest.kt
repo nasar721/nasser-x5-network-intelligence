@@ -12,8 +12,8 @@ class DnsProbeTest {
         assertEquals(0x12, query[0].toInt() and 0xff)
         assertEquals(0x34, query[1].toInt() and 0xff)
         assertEquals(1, query[5].toInt() and 0xff)
-        assertEquals(1, query[query.size - 4].toInt() and 0xff)
-        assertEquals(1, query[query.size - 2].toInt() and 0xff)
+        assertEquals(1, query[query.size - 3].toInt() and 0xff)
+        assertEquals(1, query[query.size - 1].toInt() and 0xff)
     }
 
     @Test
