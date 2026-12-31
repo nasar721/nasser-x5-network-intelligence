@@ -14,9 +14,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -41,21 +38,21 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(TextView(this).apply {
-            text = "NASSER X5\nإدارة الشبكات وDNS الذكي"
+            text = "NASSER X5\nدرع DNS المشفّر"
             textSize = 25f
             setTypeface(null, Typeface.BOLD)
             setTextColor(0xFF14213D.toInt())
             gravity = Gravity.CENTER
             setPadding(8, 24, 8, 24)
         })
-        content.addView(label("مزود DNS المشفر"))
+        content.addView(label("اختر مزود DNS مشفّر"))
         providerSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 providers.map { "${it.title} — ${it.description}" })
         }
         content.addView(providerSpinner, matchWrap())
         content.addView(button("حفظ ملف DNS محليًا") { saveSelected() })
-        content.addView(button("اختبار DNS عبر HTTPS") { testSelected() })
+        content.addView(button("اختبار DNS المشفّر (DoH / DoT)") { testSelected() })
         content.addView(button("فحص حالة الشبكة") { showNetwork() })
         content.addView(button("فتح إعدادات الشبكة في Android") {
             try { startActivity(android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)) }
@@ -63,7 +60,7 @@ class MainActivity : Activity() {
         })
         content.addView(label("النتيجة"))
         status = TextView(this).apply {
-            text = "جاهز. اختر مزودًا ثم نفّذ الاختبار."
+            text = "جاهز. اختر مزودًا مشفّرًا ثم نفّذ الاختبار."
             textSize = 15f
             setTextColor(0xFF263238.toInt())
             setPadding(16, 18, 16, 18)
@@ -72,9 +69,9 @@ class MainActivity : Activity() {
         content.addView(status, matchWrap())
         content.addView(label("الملفات المحفوظة محليًا (SQLite)"))
         content.addView(button("عرض الملفات المحفوظة") { showSaved() })
-        content.addView(label("ملاحظات مهمة"))
+        content.addView(label("حماية الاتصال"))
         content.addView(TextView(this).apply {
-            text = "• اختبار DoH يتحقق من الاستعلام عبر HTTPS فقط.\n• حفظ ملف DNS لا يغيّر إعداد النظام تلقائيًا.\n• تغيير Private DNS يتم من إعدادات Android.\n• لا يتضمن هذا الإصدار نفق VPN."
+            text = "• الاختبار يستخدم DoH عبر HTTPS بصيغة DNS الثنائية القياسية أو DoT عبر TLS مع التحقق من اسم الخادم.\n• لا يوجد رجوع تلقائي إلى DNS التقليدي غير المشفّر.\n• حفظ ملف DNS لا يغيّر إعداد النظام تلقائيًا.\n• تغيير Private DNS يتم يدويًا من إعدادات Android.\n• هذا الإصدار لا ينشئ نفق VPN ولا يفرض DNS على بقية التطبيقات."
             textSize = 14f
             setTextColor(0xFF455A64.toInt())
             setPadding(4, 8, 4, 24)
@@ -95,29 +92,22 @@ class MainActivity : Activity() {
     private fun selected() = providers[providerSpinner.selectedItemPosition]
 
     private fun saveSelected() {
-        val p = selected(); database.save(p)
+        val p = selected()
+        database.save(DnsProvider(p.id, p.title, p.host + if (p.transport == DnsTransport.DOT) ":853" else p.path,
+            p.description + " · " + p.transport.name))
         status.text = "تم حفظ ${p.title} في قاعدة البيانات المحلية SQLite."
     }
 
     private fun testSelected() {
-        val p = selected(); status.text = "جارٍ اختبار ${p.title}…"
+        val p = selected()
+        status.text = "جارٍ اختبار ${p.title}…"
         executor.execute {
-            val started = System.currentTimeMillis()
-            val result = runCatching {
-                val query = "name=" + URLEncoder.encode("example.com", "UTF-8") + "&type=A"
-                val separator = if (p.endpoint.contains("?")) "&" else "?"
-                val connection = (URL(p.endpoint + separator + query).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000
-                    setRequestProperty("Accept", "application/dns-json")
-                }
-                try {
-                    val code = connection.responseCode
-                    val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
-                        .bufferedReader().use { it.readText() }
-                    "HTTP ${code} · ${System.currentTimeMillis() - started} ms\n${body.take(700)}"
-                } finally { connection.disconnect() }
-            }.getOrElse { "فشل الاختبار: ${it.javaClass.simpleName}: ${it.message ?: "خطأ اتصال"}" }
-            runOnUiThread { status.text = result }
+            val result = runCatching { DnsProbe.test(p) }
+            val message = result.fold(
+                { "نجاح الاتصال المشفّر ✓\nالمزود: ${it.provider}\nالبروتوكول: ${it.transport}\nالزمن: ${it.elapsedMs} ms\nعدد الإجابات: ${it.answerCount}\nDNS RCODE: ${it.rcode}" },
+                { "فشل الاختبار المشفّر\n${it.javaClass.simpleName}: ${it.message ?: "خطأ اتصال"}\nلم يتم استخدام DNS غير مشفّر كبديل." }
+            )
+            runOnUiThread { if (!isFinishing && !isDestroyed) status.text = message }
         }
     }
 
@@ -141,6 +131,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        executor.shutdownNow(); database.close(); super.onDestroy()
+        executor.shutdownNow()
+        database.close()
+        super.onDestroy()
     }
 }
